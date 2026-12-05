@@ -53,6 +53,7 @@ const INTERACTIVE = 'a, button, input, label, .form-box';
     const word = document.getElementById('word');
     const box = document.getElementById('formBox');
     const note = document.getElementById('note');
+    const section = document.getElementById('form');
     const tilesEl = document.getElementById('tiles');
     if (!stage || !word || !box) return;
 
@@ -99,7 +100,7 @@ const INTERACTIVE = 'a, button, input, label, .form-box';
     // геометрия логотипа: из центра экрана в левый верхний угол
     let W0, x0, y0, s1, w1, x1, y1, n0, n1;
     function measure() {
-        const vw = innerWidth, vh = innerHeight;
+        const vw = innerWidth, vh = word.parentElement.clientHeight || innerHeight;
         W0 = Math.min(vw * 0.8, vh * 0.9);
         const H0 = W0 / 1.5;                         // пропорции логотипа 211 × 141
         x0 = (vw - W0) / 2; y0 = (vh - H0) / 2;
@@ -110,14 +111,13 @@ const INTERACTIVE = 'a, button, input, label, .form-box';
         word.style.width = W0 + 'px';
         const pinTop = word.parentElement.getBoundingClientRect().top;
         n0 = y0 + H0 + 24;                                              // под большим логотипом
-        n1 = box.getBoundingClientRect().top - pinTop - note.offsetHeight - 20;   // над формой
+        n1 = section.getBoundingClientRect().top - pinTop - note.offsetHeight - 20;   // над формой
         n1 = Math.max(n1, y1 + (w1 / 1.5) + 12);
     }
     const ease = (t) => 1 - Math.pow(1 - t, 3);
     // Инерция: анимация идёт не за колесом, а догоняет его — плавно и чуть дольше самой прокрутки
     const EASE_K = 0.05;          // меньше = плавнее и дольше (0.04–0.1)
-    const section = document.getElementById('form');
-    const targetP = () => clamp01(scrollY / (stage.offsetHeight - innerHeight));
+    const targetP = () => clamp01(scrollY / (stage.offsetHeight - (word.parentElement.clientHeight || innerHeight)));
     let target = targetP(), cur = target, raf = 0;
     function render(p) {
         const e = ease(clamp01(p / 0.25));
@@ -142,7 +142,13 @@ const INTERACTIVE = 'a, button, input, label, .form-box';
     }
     const request = update;
     addEventListener('scroll', request, { passive: true });
-    addEventListener('resize', () => { measure(); update(); });
+    let lastW = innerWidth, lastH = word.parentElement.clientHeight;
+    addEventListener('resize', () => {      // на мобильных resize приходит при скрытии адресной строки — его игнорируем
+        const h = word.parentElement.clientHeight;
+        if (innerWidth === lastW && h === lastH) return;
+        lastW = innerWidth; lastH = h;
+        measure(); update();
+    });
     measure(); root.classList.toggle('scrolled', target > 0.02); render(cur);
 })();
 
@@ -155,11 +161,11 @@ const INTERACTIVE = 'a, button, input, label, .form-box';
     let tx = innerWidth / 2, ty = innerHeight / 2, x = -100, y = -100;
     addEventListener('pointermove', (e) => {
         tx = e.clientX; ty = e.clientY;
-        cursor.classList.toggle('is-off', !!e.target.closest(INTERACTIVE));
+        if (cursor) cursor.classList.toggle('is-off', !!e.target.closest(INTERACTIVE));
     });
     (function loop() {
         x += (tx - x) * 0.1; y += (ty - y) * 0.1;
-        cursor.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        if (cursor) cursor.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
         // цвета свечения «разъезжаются» от курсора: чем ближе курсор, тем сильнее отталкивание
         blobs.forEach((g) => {
             const vx = g.fx * innerWidth - tx, vy = g.fy * innerHeight - ty;
