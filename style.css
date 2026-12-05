@@ -124,7 +124,7 @@ body.page-home, body.page-doc { background: var(--bg); }
 /* Сцена: высота = длина «прокрутки», внутри закреплённый экран */
 .stage { --m: 0; position: relative; height: 260vh; height: 260svh; }
 .pin { position: sticky; top: 0; height: 100vh; height: 100svh; padding-top: 56px; overflow: hidden; display: grid; place-items: center; }
-.glow { position: fixed; z-index: -1; inset: 0; pointer-events: none; overflow: hidden; }
+.glow { position: fixed; z-index: -1; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; pointer-events: none; overflow: hidden; }
 .glow i { position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%; will-change: transform; transform: translate(-50%, -50%); }
 .glow .g1 { left: 32%; top: 40%; background: radial-gradient(circle, rgba(243,141,56,.40), transparent 66%); }
 .glow .g2 { left: 68%; top: 64%; background: radial-gradient(circle, rgba(236,82,157,.36), transparent 66%); }
@@ -170,7 +170,7 @@ html.loading .note { opacity: 0; }
 .lead-form input[aria-invalid="true"] { border-color: #d6355f; box-shadow: 0 0 0 3px rgba(214,53,95,.25); }
 .consent__label { display: flex; gap: 10px; align-items: flex-start; text-align: left; cursor: pointer; }
 .consent__checkbox { flex: none; width: 20px; height: 20px; margin-top: 3px; accent-color: var(--pink); }
-.consent__text { font-size: .85rem; font-weight: normal; line-height: 1.5; color: #5a5660; }
+.consent__text { font-size: .85rem; font-weight: normal; line-height: 1.22; color: #5a5660; }
 .consent__text a { color: #d23f86; text-decoration: underline; }
 .btn-submit { padding: 17px; background: var(--grad-h); color: #fff; border: none; border-radius: 999px; font: 1.1rem var(--font-main); cursor: pointer;
     transition: box-shadow .2s, transform .2s; }
@@ -381,3 +381,8 @@ html.loading .cursor, .cursor.is-off { opacity: 0; }
 }
 
 .footer__bottom a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Межстрочный интервал в футере */
+.footer, .footer p, .footer__col p, .footer__bottom p { line-height: 1.05; }
+.footer__col p { margin-bottom: 12px; }
+.footer__bottom p { margin-bottom: 6px; }
