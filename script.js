@@ -18,10 +18,12 @@ const CONFIG = {
     toastMs: 6500,                // сколько висит уведомление
 };
 const SCENE = {
-    loaderMinMs: 2800,            // минимум, сколько показываем градиент со звёздами
+    loaderMinMs: 3000,            // минимум, сколько показываем градиент со звёздами и центральную звезду
+    igniteMs: 800,                // вспышка центральной звезды: лучи собираются в точку света
+    openMs: 650,                  // логотип «раскрывается» из этой точки до стартового размера
     loaderMaxMs: 6000,            // страховка: начинаем в любом случае
     zoomMs: 4200,                 // приближение к «замочной скважине»
-    zoomStartWidth: 40,           // стартовая ширина логотипа-окна, px
+    zoomStartWidth: 56,           // стартовая ширина логотипа-окна, px
     flashOutMs: 1300,             // за сколько гаснет вспышка
     formDelayMs: 700,             // через сколько после вспышки всплывает форма
 };
@@ -72,6 +74,53 @@ function startStars(cv) {
     const ctx = cv.getContext('2d');
     let W, H, stars = [], zoom = 0, running = true;
 
+    // Центральная звезда: появляется, мерцает белым, затем переливается цветами проекта; ignite() — вспышка, после неё появляется логотип
+    const WHITE = [255, 255, 255];
+    const hero = { born: performance.now(), igStart: 0, cb: null, fadeAt: 0, fired: false };
+    const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+    const smoothstep = (v) => v * v * (3 - 2 * v);
+    const HERO = { appearAt: 0.4, whiteS: 1.0, stepS: 0.7, size: 34 };
+    function heroColor(t) {                                         // t — секунды с момента появления
+        if (t < HERO.whiteS) return WHITE;
+        const k = (t - HERO.whiteS) / HERO.stepS, i = Math.floor(k), f = smoothstep(k - i);
+        return mix(i === 0 ? WHITE : SPARK_COLORS[(i - 1) % 3], SPARK_COLORS[i % 3], f);
+    }
+    function drawHero(now, t) {
+        const ht = t - HERO.appearAt;
+        if (ht <= 0) return;
+        const ig = hero.igStart ? clamp01((now - hero.igStart) / SCENE.igniteMs) : 0;
+        if (ig >= 1 && !hero.fired) { hero.fired = true; hero.fadeAt = now; hero.cb && hero.cb(); }
+        const fade = hero.fadeAt ? clamp01((now - hero.fadeAt) / 350) : 0;
+        const alpha = smoothstep(clamp01(ht / 0.8)) * (1 - fade);
+        if (alpha <= 0) return;
+        const igE = ig * ig * (3 - 2 * ig);
+        const col = mix(heroColor(ht), WHITE, igE);
+        const sc = (1 + 0.07 * Math.sin(t * 3.1) + 0.04 * Math.sin(t * 9.3)) * (1 + 1.4 * igE);       // лёгкая пульсация + рост при вспышке
+        const L = HERO.size * sc, cx = W / 2, cy = H / 2, rgb = col.join(',');
+        const collapse = Math.pow(clamp01((ig - 0.5) / 0.5), 2);                                       // во второй половине вспышки лучи втягиваются в центр
+        const Lr = L * (1 - 0.85 * collapse);
+
+        ctx.globalAlpha = 1;
+        let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, L * 3.2);                                    // цветное свечение вокруг
+        g.addColorStop(0, `rgba(${rgb},${0.85 * alpha})`); g.addColorStop(0.3, `rgba(${rgb},${0.35 * alpha})`); g.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, L * 3.2, 0, TAU); ctx.fill();
+        if (ig > 0) {                                                                                    // белая вспышка
+            g = ctx.createRadialGradient(cx, cy, 0, cx, cy, L * 4.5);
+            g.addColorStop(0, `rgba(255,255,255,${0.9 * igE * (1 - fade)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, L * 4.5, 0, TAU); ctx.fill();
+        }
+        ctx.save();
+        ctx.lineCap = 'round';
+        const path = () => { ctx.beginPath(); ray(cx, cy, Lr, 0); ray(cx, cy, Lr, Math.PI / 2); ray(cx, cy, Lr * 0.62, Math.PI / 4); ray(cx, cy, Lr * 0.62, -Math.PI / 4); };
+        ctx.globalAlpha = alpha * 0.6; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.6 + 1.4 * igE; path(); ctx.stroke();   // белая подложка: цветной луч виден на цветном фоне
+        ctx.globalAlpha = alpha; ctx.strokeStyle = `rgb(${mix(col, WHITE, 0.25).join(',')})`; ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = 16;
+        ctx.lineWidth = 1.8 + 1.2 * igE; path(); ctx.stroke();
+        const core = L * 0.16 + 30 * collapse;                                                           // ядро раздувается
+        ctx.shadowColor = '#fff'; ctx.shadowBlur = 20 + 40 * collapse; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, core, 0, TAU); ctx.fill();
+        ctx.shadowBlur = 0; ctx.strokeStyle = `rgba(${rgb},${1 - collapse})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, core, 0, TAU); ctx.stroke();
+        ctx.restore();
+    }
+
     function build(w, h) {
         W = w; H = h; stars = [];
         const area = W * H, add = (n, kind, size) => {
@@ -92,7 +141,7 @@ function startStars(cv) {
     (function frame(now) {
         if (!running) return;
         ctx.clearRect(0, 0, W, H);
-        const t = now / 1000, z = 1 + 1.3 * zoom * zoom, cx = W / 2, cy = H / 2;
+        const t = (now - hero.born) / 1000, z = 1 + 1.3 * zoom * zoom, cx = W / 2, cy = H / 2;
         ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff';
         for (const s of stars) {
             const x = cx + (s.x - cx) * z, y = cy + (s.y - cy) * z;
@@ -111,15 +160,20 @@ function startStars(cv) {
             ctx.shadowBlur = 0;
         }
         ctx.globalAlpha = 1;
+        drawHero(now, t);
         requestAnimationFrame(frame);
     })(performance.now());
 
-    return { setZoom: (v) => { zoom = v; }, stop: () => { running = false; } };
+    return {
+        setZoom: (v) => { zoom = v; },
+        ignite: (cb) => { hero.igStart = performance.now(); hero.cb = cb; },   // вспышка звезды; по её окончании вызывается cb
+        stop: () => { running = false; },
+    };
 }
 
 (function initScene() {
     const root = document.documentElement;
-    const loader = $('loader'), site = $('site'), flash = $('flash'), word = $('word'), box = $('formBox'), section = $('form');
+    const loader = $('loader'), site = $('site'), flash = $('flash'), burst = $('burst'), word = $('word'), box = $('formBox'), section = $('form');
     const hero = document.querySelector('.hero');
     const stages = document.querySelectorAll('.stage');
     const clearStages = () => stages.forEach((s) => s.classList.add('is-clear'));
@@ -148,7 +202,7 @@ function startStars(cv) {
     if (REDUCED) word.querySelector('svg').pauseAnimations();       // без переливания знака
 
     if (REDUCED || !root.classList.contains('loading')) {          // без анимации: сразу итоговое состояние
-        loader.remove(); flash.remove();
+        loader.remove(); flash.remove(); burst.remove();
         clearStages();
         showForm();
         return;
@@ -166,11 +220,12 @@ function startStars(cv) {
     const smooth = (v) => v * v * (3 - 2 * v);
     const lerp = (a, b, k) => a + (b - a) * k;
 
-    function setWindow(u) {                                         // u: 0…1 — прогресс приближения
+    function setWindow(u, open = 1) {                               // u: 0…1 — прогресс приближения; open: 0…1 — раскрытие из точки света
         const half = Math.hypot(innerWidth, innerHeight) / 2;
         const s0 = SCENE.zoomStartWidth / SIGN.w, s1 = (half * 1.08) / SIGN.bigR;           // конечный масштаб: круг покрывает экран с запасом
         const e = Math.pow(u, 1.3);                                // ускорение к концу
-        const s = Math.exp(lerp(Math.log(s0), Math.log(s1), e));   // рост по экспоненте: выглядит как равномерное приближение
+        const grow = 0.04 + 0.96 * (1 - Math.pow(1 - clamp01(open), 3));                 // логотип «выплёскивается» из точки
+        const s = Math.exp(lerp(Math.log(s0), Math.log(s1), e)) * grow;   // рост по экспоненте: выглядит как равномерное приближение
         const p = smooth(clamp01((u - 0.3) / 0.7));
         const px = lerp(SIGN.cx, SIGN.bigX, p), py = lerp(SIGN.cy, SIGN.bigY, p);
         clipPath.setAttribute('transform', `translate(${innerWidth / 2} ${innerHeight / 2}) scale(${s}) translate(${-px} ${-py})`);
@@ -188,13 +243,15 @@ function startStars(cv) {
     setTimeout(() => { loaded = true; }, SCENE.loaderMaxMs);
 
     function zoom() {
-        setWindow(0);
-        site.style.clipPath = 'url(#siteClip)';                    // перебивает html.loading .site
+        setWindow(0, 0);
+        site.style.clipPath = 'url(#siteClip)';
+        burst.animate([{ opacity: 1, transform: 'translate(-50%, -50%) scale(.7)' }, { opacity: 0, transform: 'translate(-50%, -50%) scale(2.4)' }],
+            { duration: SCENE.openMs + 250, easing: 'ease-out', fill: 'forwards' });                 // свет, из которого выходит логотип                    // перебивает html.loading .site
         document.dispatchEvent(new CustomEvent('scene:start'));     // снег и искры начинают работать уже внутри окна
         const z0 = performance.now();
         (function frame(now) {
             const u = clamp01((now - z0) / SCENE.zoomMs);
-            setWindow(u); stars.setZoom(u);
+            setWindow(u, (now - z0) / SCENE.openMs); stars.setZoom(u);
             flash.style.opacity = u > 0.78 ? Math.pow((u - 0.78) / 0.22, 1.7) : 0;         // вспышка нарастает к концу до полной белизны
             if (u < 1) return requestAnimationFrame(frame);
             finish();
@@ -205,14 +262,14 @@ function startStars(cv) {
         measure(); place();                                         // шрифты уже есть → высота формы точная
         site.style.clipPath = 'none';
         root.classList.remove('loading');                           // логотип плавно появляется над формой
-        loader.remove(); stars.stop();
+        loader.remove(); burst.remove(); stars.stop();
         flash.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: SCENE.flashOutMs, easing: 'ease-out', fill: 'forwards' })   // немного держится и гаснет
             .onfinish = () => flash.remove();
         setTimeout(showForm, SCENE.formDelayMs);
     }
 
     (function wait(now) {
-        if (loaded && now - t0 >= SCENE.loaderMinMs) return zoom();
+        if (loaded && now - t0 >= SCENE.loaderMinMs) return stars.ignite(zoom);   // звезда вспыхивает — и из неё вырастает логотип
         requestAnimationFrame(wait);
     })(t0);
 })();

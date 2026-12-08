@@ -15,13 +15,14 @@
             setTimeout(function () { document.documentElement.classList.remove('loading'); }, 15000);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=20261211">
+    <link rel="stylesheet" href="style.css?v=20261213">
 </head>
 
 <body class="page-home v2">
 
     <!-- Загрузчик: градиент с мигающими звёздами. Потом сайт «проявляется» в окне-логотипе, которое растёт из центра (script.js) -->
     <div class="loader" id="loader" aria-hidden="true"><canvas id="loaderStars"></canvas></div>
+    <div class="burst" id="burst" aria-hidden="true"></div>
     <div class="flash" id="flash" aria-hidden="true"></div>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
         <defs><clipPath id="siteClip"><path id="siteClipPath"/></clipPath></defs>
@@ -55,7 +56,7 @@
                 <div class="form-box" id="formBox">
                     <div class="form-box__bg" aria-hidden="true"></div>
                     <div class="form-box__inner">
-                        <h2>Узнать о старте продаж нового живого комплекса в центре Хабаровска</h2>
+                        <h2>Узнайте о старте продаж первым</h2>
                         <form id="leadForm" class="lead-form" novalidate>
                             <label for="name" class="visually-hidden">Ваше имя</label>
                             <input type="text" id="name" name="name"
@@ -147,6 +148,6 @@
         <span class="toast__text">Спасибо! Вы в списке.</span>
     </div>
 
-    <script src="script.js?v=20261211"></script>
+    <script src="script.js?v=20261213"></script>
 </body>
 </html>

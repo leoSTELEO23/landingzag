@@ -111,6 +111,11 @@ h2 { font-size: 1.75rem; text-align: center; text-shadow: 0 2px 8px rgba(0, 0, 0
     background: linear-gradient(95deg, #fc41b9 0%, #fc47aa 20%, #fd5e81 40%, #fd715e 55%, #fd8642 70%, #fe9a2b 85%, #ffa320 100%);
 }
 .loader canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.burst {   /* световое пятно: из него «выходит» логотип */
+    position: fixed; left: 50%; top: 50%; z-index: 99; width: 260px; height: 260px; border-radius: 50%; pointer-events: none; opacity: 0;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, #fff 0, #fff 28%, rgba(255, 255, 255, .75) 48%, rgba(255, 255, 255, 0) 72%);
+}
 .flash {   /* вспышка в конце приближения: к пику экран заливает белым */
     position: fixed; inset: 0; z-index: 100; pointer-events: none; opacity: 0;
     background: radial-gradient(circle at 50% 50%, #fff 0, #fff 38%, rgba(255, 244, 232, .97) 70%, rgba(255, 204, 226, .9) 100%);
@@ -406,7 +411,7 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
     * { transition: none !important; }
     .stage { filter: none; }
     .plx { transform: none; }
-    .fx, .loader, .flash, .glow { display: none; }
+    .fx, .loader, .flash, .burst, .glow { display: none; }
     .form-box { opacity: 1; transform: none; filter: none; }
     .form-done .w, .form-done .l { opacity: 1; filter: none; transform: none; animation: none !important; }
     .form-done::before, .form-done::after { display: none; }
