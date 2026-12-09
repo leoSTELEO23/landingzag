@@ -11,7 +11,7 @@
     8. Уведомления («Ещё не время», тост)
     9. Футер
    10. Страницы документов (privacy.html, consent.html)
-   11. Адаптив (мобильную версию не дорабатывали)
+   11. Адаптив: макет телефона, лёгкий режим эффектов, горизонтальный телефон
    12. Reduced motion
    ========================================================================== */
 
@@ -82,6 +82,9 @@ html {
     scrollbar-color: rgba(44, 42, 50, .35) transparent;
 }
 html.loading { overflow: hidden; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* зонд: высота «большого» экрана (lvh) — не меняется от адресной строки и клавиатуры; её читает script.js */
+.vh-probe { position: fixed; left: 0; top: 0; width: 1px; height: 100vh; height: 100lvh; visibility: hidden; pointer-events: none; }
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(44, 42, 50, .3); border-radius: 8px; }
@@ -89,7 +92,8 @@ html.loading { overflow: hidden; }
 body {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
+    min-height: 100vh; min-height: 100svh;
+    -webkit-tap-highlight-color: transparent;
     font-family: var(--font-main);
     font-size: 1.125rem;
     font-weight: bold;
@@ -151,6 +155,7 @@ html.loading .site { clip-path: circle(0); }   /* пока идёт загруз
 .hero {
     position: relative; z-index: 3;
     min-height: 100vh; min-height: 100svh;
+    overflow-x: clip;   /* кольца слогана при росте шире экрана растягивали страницу вбок на телефоне */
     display: flex; align-items: center; justify-content: flex-end;
     padding: var(--hero-top, 96px) 6vw 40px 0;   /* --hero-top: место под логотип с охранными полями (считает script.js) */
 }
@@ -162,9 +167,20 @@ html.loading .site { clip-path: circle(0); }   /* пока идёт загруз
     filter: drop-shadow(0 4px 28px rgba(27, 18, 51, .55));
     transition: opacity 1s .15s, filter 1s .15s, transform 1.2s .15s cubic-bezier(.2, .8, .2, 1);
 }
+/* когда появляется форма, логотип слегка светится (JS добавляет .is-lit) */
+.word.is-lit svg {
+    filter: drop-shadow(0 0 14px rgba(245, 141, 56, .35)) drop-shadow(0 0 30px rgba(236, 82, 157, .28)) drop-shadow(0 4px 28px rgba(27, 18, 51, .55));
+    animation: logoGlowIn 1.4s ease-out, logoGlow 4.5s ease-in-out 1.4s infinite;
+}
+@keyframes logoGlowIn {
+    from { filter: drop-shadow(0 0 14px rgba(245, 141, 56, 0)) drop-shadow(0 0 30px rgba(236, 82, 157, 0)) drop-shadow(0 4px 28px rgba(27, 18, 51, .55)); }
+}
+@keyframes logoGlow {
+    50% { filter: drop-shadow(0 0 18px rgba(245, 141, 56, .65)) drop-shadow(0 0 40px rgba(236, 82, 157, .5)) drop-shadow(0 4px 28px rgba(27, 18, 51, .55)); }
+}
 html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6vh) scale(.94); }
 
-.form-section { position: relative; z-index: 2; width: min(560px, 44vw); pointer-events: none; }
+.form-section { position: relative; z-index: 2; width: min(500px, 40vw); pointer-events: none; }
 
 /* карточка формы: мягко всплывает, при отправке растворяется */
 .form-box {
@@ -180,14 +196,13 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
 .form-box__bg {
     position: absolute; inset: 0; border-radius: 48px;
     background: rgba(255, 255, 255, .8);
-    border: 1px solid rgba(255, 255, 255, .9);
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-    box-shadow: 0 30px 90px rgba(20, 10, 50, .45), 0 0 0 1px rgba(56, 47, 47, .5), 0 0 80px rgba(236, 82, 157, .18);
+    box-shadow: 0 30px 90px rgba(20, 10, 50, .45), 0 0 80px rgba(236, 82, 157, .18);   /* без обводки: только мягкая тень */
     opacity: 0; transition: opacity .6s;
 }
 .is-solid .form-box__bg { opacity: 1; }
-.form-box__inner { position: relative; padding: 44px 38px 24px; color: var(--ink); }
-.form-box__inner h2 { color: var(--ink); text-shadow: none; }
+.form-box__inner { position: relative; padding: 40px 34px 24px; color: var(--ink); }
+.form-box__inner h2 { color: var(--ink); text-shadow: none; line-height: 1.15; text-wrap: balance; }   /* плотный межстрочный интервал, строки ровные по длине */
 
 /* поэтапное появление: заголовок и поля (--k задаёт script.js) */
 .form-box__inner h2, .lead-form > * { opacity: 0; transform: translateY(18px); transition: opacity .5s, transform .5s; }
@@ -195,12 +210,12 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
     opacity: 1; transform: none; transition-duration: .7s; transition-delay: calc(.3s + var(--k, 0) * .09s);
 }
 
-.lead-form { margin-top: 26px; display: flex; flex-direction: column; gap: 18px; }
+.lead-form { margin-top: 22px; display: flex; flex-direction: column; gap: 16px; }
 .lead-form input:not([type="checkbox"]) {
-    padding: 17px 24px; border: 1px solid rgba(44, 42, 50, .22); border-radius: 999px;
-    background: rgba(255, 255, 255, .7); color: var(--ink); font: normal 1rem var(--font-main);
+    padding: 15px 24px; border: 1px solid rgba(44, 42, 50, .22); border-radius: 999px;
+    background: rgba(255, 255, 255, .7); color: var(--ink); font: normal 1rem/1.25 var(--font-main); letter-spacing: normal;
 }
-.lead-form input::placeholder { color: #8a858f; }
+.lead-form input::placeholder { color: #8a858f; font: inherit; opacity: 1; }   /* имя и телефон — один и тот же шрифт и размер */
 .lead-form input:not([type="checkbox"]):focus { outline: none; border-color: var(--pink); box-shadow: 0 0 0 3px rgba(235, 83, 156, .25); }
 .lead-form input[aria-invalid="true"] { border-color: #d6355f; box-shadow: 0 0 0 3px rgba(214, 53, 95, .25); }
 
@@ -220,7 +235,7 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
 .btn-submit {
     position: relative; isolation: isolate;
     margin-top: 10px;   /* кнопка на прежнем месте: текст съехал вниз, отступ уменьшен */
-    padding: 17px; color: #d23f86; background: none; border: none; border-radius: 999px;
+    padding: 15px; color: #d23f86; background: none; border: none; border-radius: 999px;
     font: 1.1rem var(--font-main); cursor: pointer; transition: box-shadow .25s, transform .25s, color .25s;
 }
 .btn-submit::before {   /* контур в цветах бренда: градиент, вырезанный по рамке 2px */
@@ -376,7 +391,7 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
     max-width: 760px; margin: 48px auto; padding: 36px 32px;
     background: var(--glass); border: var(--glass-border); border-radius: 24px;
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-    font-size: 1rem; font-weight: normal; line-height: 1.4;
+    font-size: 1rem; font-weight: normal; line-height: 1.4; overflow-wrap: break-word;
 }
 .doc h1 { margin-bottom: 16px; font-size: clamp(1.6rem, 4vw, 2.1rem); line-height: 1.15; color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 .doc h2 { margin: 24px 0 8px; font-size: 1.15rem; text-align: left; text-shadow: none; color: #ffc9a0; }
@@ -388,22 +403,121 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
 .doc a:hover { color: #fff; }
 
 /* 11. Адаптив */
+
+/* 11а. Телефон (≤ 800px): логотип сверху, сцена с огоньками посередине, форма — карточка внизу */
 @media (max-width: 800px) {
-    .hero { justify-content: center; padding: 150px 0 40px; }
-    .form-section { width: 92vw; }
-    .nottime { left: 16px; right: 16px; bottom: 24px; font-size: 1.1rem; }
-    .footer__grid { grid-template-columns: 1fr; gap: 28px; }
-    .footer { padding-top: 48px; }
-    .footer__mark { margin: 48px 0 20px; }
-}
-@media (max-width: 600px) {
-    .form-box__inner { padding: 24px 18px 20px; }
-    .form-box__inner h2 { font-size: 1.5rem; }
-    .lead-form { gap: 12px; margin-top: 18px; }
-    .lead-form input:not([type="checkbox"]) { padding: 14px 24px; }
-    .consent__text { font-size: .78rem; }
-    .btn-submit { padding: 15px; font-size: 1rem; }
+    .hero {
+        justify-content: center; align-items: flex-end;
+        padding: var(--hero-top, 190px) env(safe-area-inset-right, 0px) calc(18px + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+    }
+    .form-section { width: min(calc(100vw - 28px), 460px); }
+
+    .form-box, .form-box__bg { border-radius: 32px; }
+    .form-box.is-solid { opacity: .97; }
+    .form-box__inner { padding: 22px 18px 18px; }
+    .form-box__inner h2 { font-size: 1.32rem; }
+    .lead-form { gap: 12px; margin-top: 14px; }
+    .lead-form input:not([type="checkbox"]) { padding: 13px 22px; }
+    .consent { margin-top: 14px; }                                   /* на десктопе тут большой воздух, на телефоне он съедает сцену */
+    .consent__checkbox { margin: -1px 0 0 4px; width: 24px; height: 24px; }
+    .consent__text { font-size: .8rem; }
+    .btn-submit { margin-top: 4px; padding: 14px; font-size: 1.05rem; }
     .form-status { min-height: 0; }
+
+    .form-done h2 { font-size: clamp(1.9rem, 8.4vw, 2.6rem); }
+
+    /* «Ещё не время»: в промежутке между логотипом и формой, там, где летают огоньки (--note-y задаёт script.js) */
+    .nottime {
+        left: 16px; right: 16px; bottom: auto; top: var(--note-y, 28vh); margin-top: -32px;
+        justify-content: center; padding: 18px 22px; font-size: 1.15rem; border-radius: 28px;
+        transform: translateY(-14px) scale(.96);
+    }
+    .nottime.is-on { transform: none; }
+
+    /* уведомление — сверху: клавиатура его не закрывает */
+    .toast {
+        top: calc(14px + env(safe-area-inset-top, 0px)); bottom: auto;
+        width: calc(100vw - 28px); max-width: 480px; padding: 16px 20px 16px 18px; column-gap: 14px; border-radius: 26px;
+        transform: translate(-50%, -18px);
+    }
+    .toast.toast--visible { transform: translate(-50%, 0); }
+    .toast__title { font-size: 1.2rem; }
+    .toast__text { font-size: 1rem; }
+
+    .footer { padding: 44px 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
+    .footer__grid { grid-template-columns: 1fr; gap: 28px; }
+    .footer__mark { margin: 44px 0 14px; }
+
+    .doc { margin: 14px 12px; padding: 22px 18px; border-radius: 20px; background: rgba(44, 42, 50, .96); }
+    .doc h2 { margin-top: 20px; }
+}
+@media (max-width: 800px) and (min-width: 600.01px) { .form-box__inner h2 { font-size: 1.5rem; } }   /* большие телефоны и планшеты в портрете */
+
+/* 11б. Лёгкий режим: телефоны и горизонтальные телефоны. Убираем то, что дорого для мобильной графики:
+      размытие фона, backdrop-filter, фильтры в анимациях и вечно пересчитываемые тени */
+@media (max-width: 800px), (pointer: coarse) and (max-height: 520px) {
+    /* фон: высота фиксирована (lvh), поэтому адресная строка и клавиатура его не двигают; размытия нет */
+    .stage { height: 100vh; height: 100lvh; bottom: auto; filter: none; transition: none; }
+    .fx { height: 100vh; height: 100lvh; bottom: auto; }
+    .plx { transform: none; transition: none; }
+    .plx img { will-change: auto; }                                  /* слои фона на телефоне статичны: не держим под каждый отдельную текстуру */
+    /* единственное, что движется в фоне, — еловая ветка слева сверху (раскачивается на ветру). Картинка — маленькая (600×~225), а не полноэкранная:
+       движение пяти полноэкранных слоёв «дрейфом» стоило слишком дорого (в тесте — втрое меньше кадров) */
+    .bg-front .plx:first-child img {
+        inset: 0 auto auto -4vw; width: 112vw; max-width: none; height: auto; object-fit: fill;
+        transform-origin: 0 0; will-change: transform; animation: sway 9s ease-in-out infinite alternate;
+    }
+    @keyframes sway {
+        from { transform: rotate(-.5deg) translate3d(-3px, 0, 0); }
+        to   { transform: rotate(.7deg) translate3d(4px, 2px, 0); }
+    }
+    .bg::after { background: linear-gradient(180deg, rgba(27, 18, 51, .3) 0, transparent 26%, transparent 60%, rgba(27, 18, 51, .3) 100%); }
+
+    /* стекло → плотная заливка */
+    .form-box__bg { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, .92); box-shadow: 0 18px 50px rgba(20, 10, 50, .4); }
+    .nottime, .toast, .doc { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .nottime, .toast { background: rgba(24, 22, 30, .94); }
+    .doc { background: rgba(44, 42, 50, .96); }
+    .glow i { will-change: auto; }
+
+    /* карточка: без blur в переходах */
+    .form-box { filter: none; transition: opacity 1.1s ease, transform 1.3s cubic-bezier(.16, .8, .2, 1); }
+    .form-box.is-solid { filter: none; }
+    .form-box.is-leaving { filter: none; transition: opacity .9s ease-in .1s, transform 1s ease; }
+
+    /* логотип: SMIL-градиент и так перерисовывает знак каждый кадр — три drop-shadow поверх него не тянем;
+       свечение — отдельный статичный ореол, у которого меняется только прозрачность */
+    .word svg { filter: none; transition: opacity .9s .1s, transform 1s .1s cubic-bezier(.2, .8, .2, 1); }
+    .word.is-lit svg { filter: none; animation: none; }
+    html.loading .word svg { filter: none; }
+    .word::before {
+        content: ""; position: absolute; left: -35%; right: -35%; top: -70%; bottom: -45%; z-index: -1; pointer-events: none;
+        background: radial-gradient(closest-side, rgba(236, 82, 157, .42), rgba(245, 141, 56, .2) 55%, rgba(245, 141, 56, 0) 100%);
+        opacity: 0; transition: opacity 1.4s;
+    }
+    .word.is-lit::before { opacity: 1; animation: halo 4.5s ease-in-out 1.4s infinite; }
+    @keyframes halo { 50% { opacity: .55; } }
+
+    /* слоган: слова появляются без blur */
+    .form-done { --rise: rise-lite .9s cubic-bezier(.2, .9, .3, 1.25) forwards; }
+    .form-done .w, .form-done .l { filter: none; }
+    @keyframes rise-lite { to { opacity: 1; transform: none; } }
+
+    /* название в футере: вертикальный свайп листает страницу, горизонтальный — красит */
+    .footer__mark { touch-action: pan-y; }
+}
+
+/* 11в. Горизонтальный телефон: остаётся десктопный макет, но форма компактнее */
+@media (min-width: 801px) and (max-height: 520px) and (pointer: coarse) {
+    .hero { padding-right: calc(5vw + env(safe-area-inset-right, 0px)); }
+    .form-section { width: min(440px, 48vw); }
+    .form-box__inner { padding: 16px 22px 12px; }
+    .form-box__inner h2 { font-size: 1.1rem; }
+    .lead-form { gap: 8px; margin-top: 10px; }
+    .lead-form input:not([type="checkbox"]) { padding: 10px 20px; }
+    .consent { margin-top: 8px; }
+    .consent__text { font-size: .74rem; }
+    .btn-submit { margin-top: 2px; padding: 10px; }
 }
 
 /* 12. Reduced motion: всё сразу на месте */
@@ -412,6 +526,7 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
     .stage { filter: none; }
     .plx { transform: none; }
     .fx, .loader, .flash, .burst, .glow { display: none; }
+    .word.is-lit svg, .word.is-lit::before, .plx img { animation: none; }
     .form-box { opacity: 1; transform: none; filter: none; }
     .form-done .w, .form-done .l { opacity: 1; filter: none; transform: none; animation: none !important; }
     .form-done::before, .form-done::after { display: none; }

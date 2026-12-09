@@ -17,12 +17,15 @@ const CONFIG = {
     timeoutMs: 10000,             // таймаут отправки
     toastMs: 6500,                // сколько висит уведомление
 };
+// Лёгкий режим: телефоны (≤ 800px) и горизонтальные телефоны. Те же условия, что в style.css (раздел 11б)
+const LITE = matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 520px)').matches;
 const SCENE = {
-    loaderMinMs: 3000,            // минимум, сколько показываем градиент со звёздами и центральную звезду
+    loaderMinMs: LITE ? 2200 : 3000,            // минимум, сколько показываем градиент со звёздами и центральную звезду
     igniteMs: 800,                // вспышка центральной звезды: лучи собираются в точку света
     openMs: 650,                  // логотип «раскрывается» из этой точки до стартового размера
     loaderMaxMs: 6000,            // страховка: начинаем в любом случае
     zoomMs: 4200,                 // приближение к «замочной скважине»
+    liteZoomMs: 1500,             // на телефоне вместо окна-логотипа — короткий разгон звёзд и вспышка (clip-path на весь сайт слишком тяжёл)
     zoomStartWidth: 56,           // стартовая ширина логотипа-окна, px
     flashOutMs: 1300,             // за сколько гаснет вспышка
     formDelayMs: 700,             // через сколько после вспышки всплывает форма
@@ -35,16 +38,25 @@ const SIL = { x: 250, y: 210, w: 678, h: 800, src: 'mascot-sil.png' };     // с
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id) => document.getElementById(id);
+// высота «большого» экрана: не меняется от адресной строки и клавиатуры (зонд .vh-probe в style.css)
+const probe = $('vhProbe');
+const viewH = () => (probe && probe.offsetHeight) || innerHeight;
+// раскладка сцены на узком экране: промежуток между логотипом и формой, где живут огоньки (считает initScene)
+const LAYOUT = { narrow: false, gapTop: 0, gapBottom: 0 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const TAU = Math.PI * 2;
 
-/** Холст на весь экран с учётом плотности пикселей; вызывает onResize после каждого изменения размера. */
-function fitCanvas(cv, ctx, onResize) {
+/** Холст на весь экран с учётом плотности пикселей; вызывает onResize после каждого изменения размера.
+    maxDpr: мягким холстам (снег, свет) хватает 1; по умолчанию 2 (на телефоне 1.5). Если размер не изменился — ничего не делаем */
+function fitCanvas(cv, ctx, onResize, maxDpr) {
+    let cw = 0, ch = 0;
     const apply = () => {
-        const dpr = Math.min(devicePixelRatio || 1, 2);
-        const W = innerWidth, H = innerHeight;
-        cv.width = W * dpr; cv.height = H * dpr;
+        const W = innerWidth, H = viewH();
+        if (W === cw && H === ch) return;
+        cw = W; ch = H;
+        const dpr = Math.min(devicePixelRatio || 1, maxDpr || (LITE ? 1.5 : 2));
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         onResize(W, H);
     };
@@ -52,17 +64,27 @@ function fitCanvas(cv, ctx, onResize) {
     apply();
 }
 
-/** Запускает анимационный цикл с момента «scene:start» (до этого холсты всё равно невидимы). */
+/** Запускает анимационный цикл с момента «scene:start» (до этого холсты всё равно невидимы).
+    Когда экран с формой прокручен и не виден, цикл спит — телефон не греется зря. */
 function startOnScene(loop) {
     document.addEventListener('scene:start', () => {
-        let last = performance.now();
+        let last = performance.now(), raf = 0, visible = true;
         const frame = (now) => {
+            raf = 0;
+            if (!visible) return;
             const dt = Math.min(0.04, (now - last) / 1000);
             last = now;
             loop(dt, now);
-            requestAnimationFrame(frame);
+            raf = requestAnimationFrame(frame);
         };
-        requestAnimationFrame(frame);
+        raf = requestAnimationFrame(frame);
+        const hero = document.querySelector('.hero');
+        if (hero && 'IntersectionObserver' in window) {
+            new IntersectionObserver(([e]) => {
+                visible = e.isIntersecting;
+                if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+            }).observe(hero);
+        }
     }, { once: true });
 }
 
@@ -113,10 +135,10 @@ function startStars(cv) {
         ctx.lineCap = 'round';
         const path = () => { ctx.beginPath(); ray(cx, cy, Lr, 0); ray(cx, cy, Lr, Math.PI / 2); ray(cx, cy, Lr * 0.62, Math.PI / 4); ray(cx, cy, Lr * 0.62, -Math.PI / 4); };
         ctx.globalAlpha = alpha * 0.6; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.6 + 1.4 * igE; path(); ctx.stroke();   // белая подложка: цветной луч виден на цветном фоне
-        ctx.globalAlpha = alpha; ctx.strokeStyle = `rgb(${mix(col, WHITE, 0.25).join(',')})`; ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = 16;
+        ctx.globalAlpha = alpha; ctx.strokeStyle = `rgb(${mix(col, WHITE, 0.25).join(',')})`; ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = LITE ? 0 : 16;
         ctx.lineWidth = 1.8 + 1.2 * igE; path(); ctx.stroke();
         const core = L * 0.16 + 30 * collapse;                                                           // ядро раздувается
-        ctx.shadowColor = '#fff'; ctx.shadowBlur = 20 + 40 * collapse; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, core, 0, TAU); ctx.fill();
+        ctx.shadowColor = '#fff'; ctx.shadowBlur = LITE ? 0 : 20 + 40 * collapse; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, core, 0, TAU); ctx.fill();
         ctx.shadowBlur = 0; ctx.strokeStyle = `rgba(${rgb},${1 - collapse})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, core, 0, TAU); ctx.stroke();
         ctx.restore();
     }
@@ -132,7 +154,7 @@ function startStars(cv) {
         add(Math.round(area / 60000), 1, () => rnd(6, 11));         // малые четырёхлучевые
         add(Math.round(area / 330000), 2, () => rnd(22, 42));       // крупные восьмилучевые
     }
-    fitCanvas(cv, ctx, build);
+    fitCanvas(cv, ctx, build, LITE ? 1.5 : 2);
 
     function ray(x, y, len, rot) {
         ctx.moveTo(x - Math.cos(rot) * len, y - Math.sin(rot) * len);
@@ -151,7 +173,7 @@ function startStars(cv) {
             ctx.globalAlpha = Math.min(1, s.a * (0.3 + 0.55 * tw + 0.25 * fl));
             if (s.kind === 0) { ctx.beginPath(); ctx.arc(x, y, s.size * (0.8 + 0.25 * tw + 0.1 * fl), 0, TAU); ctx.fill(); continue; }
             const L = s.size * (0.8 + 0.3 * tw + 0.12 * fl);
-            ctx.shadowColor = 'rgba(255,255,255,.9)'; ctx.shadowBlur = s.kind === 2 ? 10 : 5;
+            ctx.shadowColor = 'rgba(255,255,255,.9)'; ctx.shadowBlur = LITE ? 0 : s.kind === 2 ? 10 : 5;
             ctx.lineWidth = s.kind === 2 ? 1.3 : 1;
             ctx.beginPath(); ray(x, y, L, 0); ray(x, y, L, Math.PI / 2);
             if (s.kind === 2) { ray(x, y, L * 0.62, Math.PI / 4); ray(x, y, L * 0.62, -Math.PI / 4); }
@@ -177,7 +199,7 @@ function startStars(cv) {
     const hero = document.querySelector('.hero');
     const stages = document.querySelectorAll('.stage');
     const clearStages = () => stages.forEach((s) => s.classList.add('is-clear'));
-    const showForm = () => { box.classList.add('is-solid'); section.classList.add('is-solid'); };
+    const showForm = () => { box.classList.add('is-solid'); section.classList.add('is-solid'); word.classList.add('is-lit'); };   // с формой логотип начинает светиться
 
     const LOGO_RATIO = 211 / 141;                                   // пропорция логотипа (ширина / высота)
     const CLEAR = 80 / 141;                                         // охранное поле = высота знака (80 из 141 единиц высоты логотипа)
@@ -185,9 +207,23 @@ function startStars(cv) {
     // Итоговое место логотипа: над формой по центру, сверху и снизу — охранные поля, равные высоте знака
     let x1, y1;
     function measure() {
-        const vw = innerWidth, vh = innerHeight;
+        const vw = innerWidth, vh = viewH();
+        LAYOUT.narrow = vw <= 800;
+        if (LAYOUT.narrow) {                                                                // телефон: логотип сверху, форма — карточка внизу, между ними сцена
+            const w1 = Math.round(Math.min(136, vw * 0.35)), h1 = w1 / LOGO_RATIO, clear = h1 * CLEAR;
+            hero.style.setProperty('--hero-top', Math.round(clear * 2 + h1) + 'px');
+            const f = section.getBoundingClientRect(), h = hero.getBoundingClientRect();
+            word.style.width = w1 + 'px';
+            x1 = f.left - h.left + f.width / 2 - w1 / 2;
+            y1 = clear;
+            // промежуток между логотипом и формой (в координатах экрана при прокрутке 0): тут летают огоньки и появляется «Ещё не время»
+            LAYOUT.gapTop = clear * 2 + h1;
+            LAYOUT.gapBottom = Math.max(LAYOUT.gapTop + 120, f.top + scrollY);
+            document.documentElement.style.setProperty('--note-y', Math.round((LAYOUT.gapTop + LAYOUT.gapBottom) / 2) + 'px');
+            return;
+        }
         const room = Math.max(0, vh - section.offsetHeight - 40);                          // место над формой
-        const w1 = vw < 800 ? 120 : Math.min(260, Math.max(110, (room / (1 + 2 * CLEAR)) * LOGO_RATIO));
+        const w1 = Math.min(260, Math.max(110, (room / (1 + 2 * CLEAR)) * LOGO_RATIO));
         const h1 = w1 / LOGO_RATIO, clear = h1 * CLEAR;
         hero.style.setProperty('--hero-top', Math.round(clear * 2 + h1) + 'px');          // форма опускается, освобождая место
         const f = section.getBoundingClientRect(), h = hero.getBoundingClientRect();
@@ -243,16 +279,20 @@ function startStars(cv) {
     setTimeout(() => { loaded = true; }, SCENE.loaderMaxMs);
 
     function zoom() {
-        setWindow(0, 0);
-        site.style.clipPath = 'url(#siteClip)';
         burst.animate([{ opacity: 1, transform: 'translate(-50%, -50%) scale(.7)' }, { opacity: 0, transform: 'translate(-50%, -50%) scale(2.4)' }],
-            { duration: SCENE.openMs + 250, easing: 'ease-out', fill: 'forwards' });                 // свет, из которого выходит логотип                    // перебивает html.loading .site
-        document.dispatchEvent(new CustomEvent('scene:start'));     // снег и искры начинают работать уже внутри окна
+            { duration: SCENE.openMs + 250, easing: 'ease-out', fill: 'forwards' });                 // свет, из которого выходит логотип
+        if (!LITE) {
+            setWindow(0, 0);
+            site.style.clipPath = 'url(#siteClip)';                 // перебивает html.loading .site
+            document.dispatchEvent(new CustomEvent('scene:start')); // снег и искры начинают работать уже внутри окна
+        }                                                           // на телефоне окно-логотип не строим: сайт появится из вспышки (см. finish)
+        const dur = LITE ? SCENE.liteZoomMs : SCENE.zoomMs, from = LITE ? 0.4 : 0.78;
         const z0 = performance.now();
         (function frame(now) {
-            const u = clamp01((now - z0) / SCENE.zoomMs);
-            setWindow(u, (now - z0) / SCENE.openMs); stars.setZoom(u);
-            flash.style.opacity = u > 0.78 ? Math.pow((u - 0.78) / 0.22, 1.7) : 0;         // вспышка нарастает к концу до полной белизны
+            const u = clamp01((now - z0) / dur);
+            if (!LITE) setWindow(u, (now - z0) / SCENE.openMs);
+            stars.setZoom(u);
+            flash.style.opacity = u > from ? Math.pow((u - from) / (1 - from), 1.7) : 0;            // вспышка нарастает к концу до полной белизны
             if (u < 1) return requestAnimationFrame(frame);
             finish();
         })(z0);
@@ -265,6 +305,7 @@ function startStars(cv) {
         loader.remove(); burst.remove(); stars.stop();
         flash.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: SCENE.flashOutMs, easing: 'ease-out', fill: 'forwards' })   // немного держится и гаснет
             .onfinish = () => flash.remove();
+        if (LITE) document.dispatchEvent(new CustomEvent('scene:start'));   // на телефоне снег и искры включаем, когда сайт уже виден
         setTimeout(showForm, SCENE.formDelayMs);
     }
 
@@ -281,13 +322,15 @@ function startStars(cv) {
         el, img: el.querySelector('img'), depth: Number(el.dataset.depth), cx: 0, cy: 0, mx: 0, my: 0, scale: 1,
     }));
     if (!layers.length || REDUCED) return;
+    layers.forEach((l) => l.el.style.setProperty('--d', l.depth));
+    if (LITE) return;                       // на телефоне слои статичны (качается только ветка — CSS @keyframes sway): без JS-цикла на каждый кадр
 
     const RANGE = { x: 0.05, y: 0.035 };    // сдвиг ближнего слоя на краю экрана, доля ширины/высоты
     const DRIFT = 0.2;                      // сила дрейфа в покое (0 — выключить)
     let W, H, px = 0, py = 0;               // px, py — курсор в диапазоне -1…1
 
     function fit() {
-        W = innerWidth; H = innerHeight;
+        W = innerWidth; H = viewH();
         for (const l of layers) {
             l.el.style.setProperty('--d', l.depth);
             l.mx = W * RANGE.x * l.depth; l.my = H * RANGE.y * l.depth;
@@ -337,10 +380,10 @@ function startStars(cv) {
     }
     fitCanvas(cv, ctx, (w, h) => {
         W = w; H = h;
-        const n = Math.round(Math.min(290, Math.max(110, W / 6.5)));
+        const n = LITE ? Math.round(Math.min(80, Math.max(48, W / 6))) : Math.round(Math.min(290, Math.max(110, W / 6.5)));
         while (flakes.length < n) flakes.push(make(true));
         flakes.length = n;
-    });
+    }, LITE ? 1.25 : 2);                                            // снег мягкий — на телефоне хватает 1.25 пикселя на пиксель экрана
 
     // мягкая точка: один раз рисуем размытый кружок и потом только масштабируем (края без «зубцов», дешевле градиентов)
     const dot = document.createElement('canvas'); dot.width = dot.height = 64;
@@ -363,7 +406,7 @@ function startStars(cv) {
     // форма рассыпается: частицы вылетают из площади блока, замедляются и потом падают как обычный снег
     function burst(rect) {
         const cx = (rect.left + rect.right) / 2, cy = (rect.top + rect.bottom) / 2;
-        for (let i = 0; i < 150; i++) {
+        for (let i = 0; i < (LITE ? 90 : 150); i++) {
             const x = rnd(rect.left, rect.right), y = rnd(rect.top, rect.bottom);
             const ang = Math.atan2(y - cy, x - cx) + rnd(-0.8, 0.8), sp = rnd(8, 60);       // лёгкий разлёт, без «взрыва»
             const d = ((y - rect.top) / rect.height) * 0.7 + rnd(0, 0.5);                  // волна сверху вниз: у каждой своя задержка
@@ -401,7 +444,7 @@ function startStars(cv) {
             b.vx *= k; b.vy = b.vy * k + 22 * dt;                   // плавно тормозят и медленно опускаются
             b.x += b.vx * dt + Math.sin(b.life * 1.6 + b.rot * 3) * 0.25; b.y += b.vy * dt; b.rot += b.vr * dt;
             const t = b.life / b.max, a = b.life < b.d ? 0 : Math.min(1, (b.life - b.d) * 1.8) * (1 - t * t * t);
-            ctx.strokeStyle = `rgba(${b.col},${a.toFixed(2)})`; ctx.shadowColor = `rgba(${b.col},.9)`; ctx.shadowBlur = 8;
+            ctx.strokeStyle = `rgba(${b.col},${a.toFixed(2)})`; ctx.shadowColor = `rgba(${b.col},.9)`; ctx.shadowBlur = LITE ? 0 : 8;
             star(b.x, b.y, b.r, b.rot);
         }
         ctx.shadowBlur = 0;
@@ -418,11 +461,16 @@ function startStars(cv) {
     // координаты картинки → экран (cover по центру)
     const toX = (x) => (W - IMG.w * S) / 2 + x * S;
     const toY = (y) => (H - IMG.h * S) / 2 + y * S;
+    // где летают огоньки: на десктопе — на месте маскота в картинке, на телефоне — в промежутке между логотипом и формой
+    const placeHome = () => {
+        if (LAYOUT.narrow) { hx = W / 2; hy = (LAYOUT.gapTop + LAYOUT.gapBottom) / 2; }
+        else { hx = toX(HOME.x); hy = toY(HOME.y); }
+    };
     fitCanvas(cv, ctx, (w, h) => {
         W = w; H = h;
         S = Math.max(W / IMG.w, H / IMG.h); S2 = Math.min(1.35, Math.max(0.7, S));
-        hx = toX(HOME.x); hy = toY(HOME.y);
-    });
+        placeHome();
+    }, LITE ? 1 : 2);                                               // свет мягкий — на телефоне 1 пиксель на пиксель экрана
     document.addEventListener('scene:start', () => cv.classList.add('is-on'));
 
     const sparks = SPARK_COLORS.map((rgb, i) => ({
@@ -431,7 +479,7 @@ function startStars(cv) {
     }));
     const dust = [];
     const P = { x: -1e4, y: -1e4, on: false };                      // курсор
-    const NEED = TAU * 1.3;                                         // сколько оборотов курсора считается «вихрем»
+    const NEED = TAU * 0.85;                                         // сколько оборотов курсора считается «вихрем»
     let lastAng = null, vort = 0, swirl = 0, spin = 0, t = 0;
 
     // силуэт: белая картинка красится градиентом цветов проекта; точки для рассыпания берём из неё же
@@ -455,6 +503,10 @@ function startStars(cv) {
 
     // рамка и центр силуэта (ширина берётся из пропорций картинки — так, как он рисуется)
     const silBox = () => {
+        if (LAYOUT.narrow) {                                        // телефон: силуэт по центру промежутка, высотой с него
+            const h = Math.max(170, Math.min(300, (LAYOUT.gapBottom - LAYOUT.gapTop) * 0.95)), w = sil.ok ? h * (sil.c.width / sil.c.height) : h;
+            return { x: hx - w / 2, y: hy - h / 2, w, h };
+        }
         const h = SIL.h * S, w = sil.ok ? h * (sil.c.width / sil.c.height) : SIL.w * S;
         return { x: toX(SIL.x), y: toY(SIL.y), w, h };
     };
@@ -467,7 +519,7 @@ function startStars(cv) {
     function dissolve() {
         const { x: x0, y: y0, w, h } = silBox(), c = silCenter();
         const pts = sil.ok && sil.pts.length ? sil.pts : [[0.5, 0.5]];
-        for (let i = 0; i < 260; i++) {
+        for (let i = 0; i < (LITE ? 130 : 260); i++) {
             const p = pts[Math.floor(Math.random() * pts.length)];
             const x = x0 + p[0] * w, y = y0 + p[1] * h, a = Math.atan2(y - c.y, x - c.x) + rnd(-0.6, 0.6), sp = rnd(30, 260) * S2;
             dust.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: 0, max: rnd(1.2, 2.6), r: rnd(1.5, 4.2), rgb: SPARK_COLORS[Math.floor(Math.random() * 3)] });
@@ -475,26 +527,45 @@ function startStars(cv) {
         sparks.forEach((s) => { const a = rnd(0, TAU), sp = rnd(500, 800) * S2; s.vx = Math.cos(a) * sp; s.vy = Math.sin(a) * sp; s.x = c.x; s.y = c.y; s.tr.length = 0; });
     }
 
-    addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'touch') return;
-        P.x = e.clientX; P.y = e.clientY; P.on = true;
+    // курсор мыши или палец: огоньки уклоняются; круговое движение копит «вихрь»
+    function pointAt(x, y) {
+        P.x = x; P.y = y; P.on = true;
         if (T >= 0 || cooldown > 0) { lastAng = null; return; }
         const dx = P.x - hx, dy = P.y - hy, r = Math.hypot(dx, dy);
-        if (r > 50 * S2 && r < 380 * S2) {                          // круговое движение вокруг искорок копит «вихрь»
+        if (r > 40 * S2 && r < 460 * S2) {                          // круговое движение вокруг искорок копит «вихрь»
             const a = Math.atan2(dy, dx);
             if (lastAng !== null) { let d = a - lastAng; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; vort += d; }
             lastAng = a;
         } else lastAng = null;
-    }, { passive: true });
-    document.documentElement.addEventListener('mouseleave', () => { P.on = false; P.x = P.y = -1e4; lastAng = null; });
+    }
+    const pointOff = () => { P.on = false; P.x = P.y = -1e4; lastAng = null; };
+    addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') pointAt(e.clientX, e.clientY); }, { passive: true });
+    document.documentElement.addEventListener('mouseleave', pointOff);
+    // палец: touch-события пассивные — прокрутке страницы не мешают (pointermove у пальца обрывается, как только начинается скролл)
+    const onTouch = (e) => { const t = e.touches[0]; if (t) pointAt(t.clientX, t.clientY); };
+    addEventListener('touchstart', onTouch, { passive: true });
+    addEventListener('touchmove', onTouch, { passive: true });
+    addEventListener('touchend', pointOff, { passive: true });
+    addEventListener('touchcancel', pointOff, { passive: true });
 
+    // Свечение: градиент рисуется один раз на цвет, потом только масштабируется (drawImage) —
+    // сотни createRadialGradient за кадр (хвосты, пыль) убивали телефон. Вид тот же: белое ядро → цвет → прозрачность.
+    const glowCache = {};
+    function glowSprite(rgb) {
+        const key = rgb.join();
+        if (glowCache[key]) return glowCache[key];
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, 'rgba(255,255,255,1)');
+        gr.addColorStop(0.18, `rgba(${key},.95)`);
+        gr.addColorStop(0.55, `rgba(${key},.22)`);
+        gr.addColorStop(1, `rgba(${key},0)`);
+        g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+        return (glowCache[key] = c);
+    }
     function glowAt(x, y, r, rgb, a) {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(255,255,255,${Math.min(1, a)})`);
-        g.addColorStop(0.18, `rgba(${rgb},${Math.min(1, a * 0.95)})`);
-        g.addColorStop(0.55, `rgba(${rgb},${(a * 0.22).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${rgb},0)`);
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.drawImage(glowSprite(rgb), x - r, y - r, r * 2, r * 2);
     }
 
     function drawSilhouette(now) {
@@ -509,7 +580,8 @@ function startStars(cv) {
 
     function stepSpark(s, dt) {
         // цель: плавная «восьмёрка» вокруг HOME; при вихре — кольцо, которое крутится и сжимается; при слиянии — центр
-        const rx = 150 * S * s.ra, ry = 120 * S * s.ra;
+        let rx = 150 * S * s.ra, ry = 120 * S * s.ra;
+        if (LAYOUT.narrow) { rx = Math.min(rx, W * 0.3); ry = Math.min(ry, (LAYOUT.gapBottom - LAYOUT.gapTop) * 0.3); }   // не вылетаем за экран и не лезем под логотип и форму
         const fx = hx + rx * Math.cos(t * s.f1 + s.ph) + rx * 0.35 * Math.cos(t * s.f2 * 2.3 + s.ph * 2);
         const fy = hy + ry * Math.sin(t * s.f3 + s.ph * 1.3) + ry * 0.3 * Math.sin(t * s.f2 * 1.7);
         const rr = (190 - 90 * swirl) * S * s.ra, ang = spin + s.ph + s.i * 0.4;
@@ -526,23 +598,24 @@ function startStars(cv) {
         s.vx += ax * dt; s.vy += ay * dt; s.x += s.vx * dt; s.y += s.vy * dt;
         s.tw += dt * 5;
 
-        s.tr.push({ x: s.x, y: s.y }); if (s.tr.length > 34) s.tr.shift();
-        const lit = 1 + 0.55 * s.boost + 0.5 * swirl + 0.35 * bloom;
+        s.tr.push({ x: s.x, y: s.y }); if (s.tr.length > (LITE ? 14 + Math.round(10 * swirl) : 34 + Math.round(34 * swirl))) s.tr.shift();      // при вихре хвосты длиннее
+        const lit = 1 + 0.55 * s.boost + 1.0 * swirl + 0.35 * bloom;
         for (let j = 0; j < s.tr.length; j++) {                     // мерцающий хвост
             const p = s.tr[j], q = j / s.tr.length;
             glowAt(p.x, p.y, (8 + 22 * q) * S2 * SPARK_SIZE * lit * 0.8, s.rgb, 0.1 + 0.34 * q * lit * 0.6);
         }
-        glowAt(s.x, s.y, 170 * S2 * SPARK_SIZE * lit, s.rgb, 0.24 + 0.14 * s.boost + 0.2 * bloom);                              // мягкий свет вокруг
-        glowAt(s.x, s.y, (30 + 7 * Math.sin(s.tw)) * S2 * SPARK_SIZE * (1 + 0.35 * s.boost + 0.4 * swirl), s.rgb, 1);          // ядро
-        if (Math.random() < 0.5 + swirl) dust.push({ x: s.x + rnd(-4, 4), y: s.y + rnd(-4, 4), vx: rnd(-30, 30), vy: rnd(-40, 10), life: 0, max: rnd(0.7, 1.6), r: rnd(1, 2.6), rgb: s.rgb });
+        glowAt(s.x, s.y, 170 * S2 * SPARK_SIZE * lit, s.rgb, 0.24 + 0.14 * s.boost + 0.32 * swirl + 0.2 * bloom);                              // мягкий свет вокруг
+        glowAt(s.x, s.y, (30 + 7 * Math.sin(s.tw)) * S2 * SPARK_SIZE * (1 + 0.35 * s.boost + 0.8 * swirl), s.rgb, 1);          // ядро
+        if (Math.random() < (0.5 + 2.2 * swirl) * (LITE ? 0.5 : 1)) dust.push({ x: s.x + rnd(-4, 4), y: s.y + rnd(-4, 4), vx: rnd(-30, 30), vy: rnd(-40, 10), life: 0, max: rnd(0.7, 1.6), r: rnd(1, 2.6), rgb: s.rgb });
     }
 
     startOnScene((dt, now) => {
+        placeHome();                                                // макет мог поменяться (шрифты, поворот экрана)
         t += dt;
         if (cooldown > 0) cooldown -= dt;
-        vort *= Math.exp(-0.5 * dt);                                // вихрь затухает, если кружить лениво
-        swirl += ((T >= 0 ? 1 : clamp01(Math.abs(vort) / NEED)) - swirl) * Math.min(1, dt * 3);
-        if (T < 0 && swirl > 0.04) spin += Math.sign(vort || 1) * swirl * 7 * dt;
+        vort *= Math.exp(-0.32 * dt);                                // вихрь затухает, если кружить лениво
+        swirl += ((T >= 0 ? 1 : clamp01(Math.abs(vort) / NEED)) - swirl) * Math.min(1, dt * 4);
+        if (T < 0 && swirl > 0.04) spin += Math.sign(vort || 1) * swirl * 11 * dt;
         if (T < 0 && Math.abs(vort) > NEED) trigger();
 
         if (T >= 0) {
@@ -560,15 +633,17 @@ function startStars(cv) {
         ctx.globalCompositeOperation = 'lighter';
         if (silA > 0.01 && sil.ok) drawSilhouette(now);
         for (const s of sparks) stepSpark(s, dt);
+        if (swirl > 0.05) glowAt(hx, hy, (70 + 150 * swirl) * S2, [255, 170, 210], 0.28 * swirl * swirl);   // в центре вихря разгорается свет
         if (bloom > 0.02) { const c = silCenter(); glowAt(c.x, c.y, (90 + 110 * bloom) * S2, [255, 170, 210], Math.min(0.45, bloom * 0.4)); }   // яркое свечение слияния
 
         for (let i = dust.length - 1; i >= 0; i--) {                // пылинки
             const d = dust[i]; d.life += dt;
-            if (d.life > d.max || dust.length > 520) { dust.splice(i, 1); continue; }
+            if (d.life > d.max || dust.length > (LITE ? 200 : 520)) { dust.splice(i, 1); continue; }
             d.vx *= Math.exp(-1.2 * dt); d.vy = d.vy * Math.exp(-1.2 * dt) + 12 * dt;
             d.x += d.vx * dt; d.y += d.vy * dt;
             glowAt(d.x, d.y, d.r * 4 * S2, d.rgb, Math.pow(1 - d.life / d.max, 1.5) * 0.9);
         }
+        ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
     });
 })();
@@ -808,6 +883,7 @@ function startStars(cv) {
     }
 
     wrap.addEventListener('pointerleave', () => { last = null; });
+    wrap.addEventListener('pointercancel', () => { last = null; });      // телефон: браузер забрал жест под прокрутку — мазок обрывается
     wrap.addEventListener('pointerdown', (e) => { last = null; if (!locked) paintTo(e.clientX, e.clientY); });
     wrap.addEventListener('pointermove', (e) => {
         if (locked) return;

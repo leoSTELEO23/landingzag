@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
     <meta name="theme-color" content="#1b1233">
     <meta name="robots" content="noindex, nofollow">
     <meta name="description" content="Оставьте имя и телефон, чтобы получить уведомление о старте продаж «Поцелуи» одним из первых.">
@@ -15,7 +15,7 @@
             setTimeout(function () { document.documentElement.classList.remove('loading'); }, 15000);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=20261213">
+    <link rel="stylesheet" href="style.css?v=20261215">
 </head>
 
 <body class="page-home v2">
@@ -28,19 +28,20 @@
         <defs><clipPath id="siteClip"><path id="siteClipPath"/></clipPath></defs>
     </svg>
 
+    <div class="vh-probe" id="vhProbe" aria-hidden="true"></div>
     <div class="site" id="site">
 
     <!-- Фон: многослойный параллакс (data-depth — «глубина»: чем ближе слой, тем сильнее он двигается за курсором) -->
     <div class="stage bg" aria-hidden="true">
-        <div class="plx" data-depth="0.08"><img src="img/parallax/0-sky.webp" alt="" decoding="async"></div>
-        <div class="plx" data-depth="0.22"><img src="img/parallax/1-towers.webp" alt="" decoding="async"></div>
-        <div class="plx" data-depth="0.45"><img src="img/parallax/2-forest.webp" alt="" decoding="async"></div>
+        <div class="plx" data-depth="0.08"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/0-sky.webp"><img src="img/parallax/0-sky.webp" alt="" decoding="async"></picture></div>
+        <div class="plx" data-depth="0.22"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/1-towers.webp"><img src="img/parallax/1-towers.webp" alt="" decoding="async"></picture></div>
+        <div class="plx" data-depth="0.45"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/2-forest.webp"><img src="img/parallax/2-forest.webp" alt="" decoding="async"></picture></div>
     </div>
     <canvas class="fx" id="sparks" aria-hidden="true"></canvas>
     <!-- Передний план: поверх искр, но под снегом и формой -->
     <div class="stage bg-front" aria-hidden="true">
-        <div class="plx" data-depth="0.75"><img src="img/parallax/3-tree.webp" alt="" decoding="async"></div>
-        <div class="plx" data-depth="1"><img src="img/parallax/4-berries.webp" alt="" decoding="async"></div>
+        <div class="plx" data-depth="0.75"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/3-tree.webp"><img src="img/parallax/3-tree.webp" alt="" decoding="async"></picture></div>
+        <div class="plx" data-depth="1"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/4-berries.webp"><img src="img/parallax/4-berries.webp" alt="" decoding="async"></picture></div>
     </div>
     <canvas class="fx fx--snow" id="snow" aria-hidden="true"></canvas>
 
@@ -148,6 +149,6 @@
         <span class="toast__text">Спасибо! Вы в списке.</span>
     </div>
 
-    <script src="script.js?v=20261213"></script>
+    <script src="script.js?v=20261215"></script>
 </body>
 </html>
