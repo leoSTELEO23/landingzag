@@ -15,7 +15,7 @@
             setTimeout(function () { document.documentElement.classList.remove('loading'); }, 15000);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=20261215">
+    <link rel="stylesheet" href="style.css?v=20261216">
 </head>
 
 <body class="page-home v2">
@@ -33,14 +33,14 @@
 
     <!-- Фон: многослойный параллакс (data-depth — «глубина»: чем ближе слой, тем сильнее он двигается за курсором) -->
     <div class="stage bg" aria-hidden="true">
-        <div class="plx" data-depth="0.08"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/0-sky.webp"><img src="img/parallax/0-sky.webp" alt="" decoding="async"></picture></div>
+        <div class="plx" data-depth="0.08"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/0-sky-v2.webp"><img src="img/parallax/0-sky.webp" alt="" decoding="async"></picture></div>
         <div class="plx" data-depth="0.22"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/1-towers.webp"><img src="img/parallax/1-towers.webp" alt="" decoding="async"></picture></div>
         <div class="plx" data-depth="0.45"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/2-forest.webp"><img src="img/parallax/2-forest.webp" alt="" decoding="async"></picture></div>
     </div>
     <canvas class="fx" id="sparks" aria-hidden="true"></canvas>
     <!-- Передний план: поверх искр, но под снегом и формой -->
     <div class="stage bg-front" aria-hidden="true">
-        <div class="plx" data-depth="0.75"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/3-tree.webp"><img src="img/parallax/3-tree.webp" alt="" decoding="async"></picture></div>
+        <div class="plx" data-depth="0.75"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/3-branch.webp"><img src="img/parallax/3-tree.webp" alt="" decoding="async"></picture></div>
         <div class="plx" data-depth="1"><picture><source media="(max-width: 800px)" srcset="img/parallax/m/4-berries.webp"><img src="img/parallax/4-berries.webp" alt="" decoding="async"></picture></div>
     </div>
     <canvas class="fx fx--snow" id="snow" aria-hidden="true"></canvas>
@@ -149,6 +149,6 @@
         <span class="toast__text">Спасибо! Вы в списке.</span>
     </div>
 
-    <script src="script.js?v=20261215"></script>
+    <script src="script.js?v=20261216"></script>
 </body>
 </html>

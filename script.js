@@ -25,7 +25,7 @@ const SCENE = {
     openMs: 650,                  // логотип «раскрывается» из этой точки до стартового размера
     loaderMaxMs: 6000,            // страховка: начинаем в любом случае
     zoomMs: 4200,                 // приближение к «замочной скважине»
-    liteZoomMs: 1500,             // на телефоне вместо окна-логотипа — короткий разгон звёзд и вспышка (clip-path на весь сайт слишком тяжёл)
+    liteZoomMs: 3200,             // на телефоне то же приближение в окно-логотип, но окно рисуется на холсте (clip-path на весь сайт слишком тяжёл) и чуть короче
     zoomStartWidth: 56,           // стартовая ширина логотипа-окна, px
     flashOutMs: 1300,             // за сколько гаснет вспышка
     formDelayMs: 700,             // через сколько после вспышки всплывает форма
@@ -94,7 +94,7 @@ function startOnScene(loop) {
 /** Мигающие звёзды на градиенте. Возвращает { setZoom(0…1), stop() }: при приближении звёзды разлетаются от центра. */
 function startStars(cv) {
     const ctx = cv.getContext('2d');
-    let W, H, stars = [], zoom = 0, running = true;
+    let W, H, stars = [], zoom = 0, running = true, win = null;   // win — окно-логотип на холсте (телефон)
 
     // Центральная звезда: появляется, мерцает белым, затем переливается цветами проекта; ignite() — вспышка, после неё появляется логотип
     const WHITE = [255, 255, 255];
@@ -183,13 +183,28 @@ function startStars(cv) {
         }
         ctx.globalAlpha = 1;
         drawHero(now, t);
+        drawWindow();
         requestAnimationFrame(frame);
     })(performance.now());
+
+    // Телефон: окно-логотип рисуем здесь же, на холсте: готовая картинка сцены обрезается контуром знака (clip по Path2D) — один drawImage за кадр
+    function drawWindow() {
+        if (!win || win.s < 1e-4) return;
+        ctx.save();
+        ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+        ctx.translate(W / 2, H / 2); ctx.scale(win.s, win.s); ctx.translate(-win.px, -win.py);
+        ctx.clip(win.path);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);                         // дальше — пиксели холста: сцена собрана в его разрешении
+        ctx.drawImage(win.bg, 0, 0);
+        ctx.restore();
+    }
 
     return {
         setZoom: (v) => { zoom = v; },
         ignite: (cb) => { hero.igStart = performance.now(); hero.cb = cb; },   // вспышка звезды; по её окончании вызывается cb
         stop: () => { running = false; },
+        openWindow: (bg, path) => { win = { bg, path, s: 0, px: 0, py: 0 }; },
+        setWindow: (s, px, py) => { if (win) { win.s = s; win.px = px; win.py = py; } },
     };
 }
 
@@ -252,19 +267,46 @@ function startStars(cv) {
        сначала центр логотипа, потом центр большого круга — так круг в итоге заливает весь экран */
     const SIGN = { cx: 105.3, cy: 40, bigX: 133.9, bigY: 40, bigR: 40, w: 136.6 };
     const clipPath = $('siteClipPath');
-    clipPath.setAttribute('d', word.querySelectorAll('svg path')[1].getAttribute('d'));
+    const SIGN_D = word.querySelectorAll('svg path')[1].getAttribute('d');
+    clipPath.setAttribute('d', SIGN_D);
     const smooth = (v) => v * v * (3 - 2 * v);
     const lerp = (a, b, k) => a + (b - a) * k;
 
     function setWindow(u, open = 1) {                               // u: 0…1 — прогресс приближения; open: 0…1 — раскрытие из точки света
-        const half = Math.hypot(innerWidth, innerHeight) / 2;
+        const half = Math.hypot(innerWidth, LITE ? viewH() : innerHeight) / 2;
         const s0 = SCENE.zoomStartWidth / SIGN.w, s1 = (half * 1.08) / SIGN.bigR;           // конечный масштаб: круг покрывает экран с запасом
         const e = Math.pow(u, 1.3);                                // ускорение к концу
         const grow = 0.04 + 0.96 * (1 - Math.pow(1 - clamp01(open), 3));                 // логотип «выплёскивается» из точки
         const s = Math.exp(lerp(Math.log(s0), Math.log(s1), e)) * grow;   // рост по экспоненте: выглядит как равномерное приближение
         const p = smooth(clamp01((u - 0.3) / 0.7));
         const px = lerp(SIGN.cx, SIGN.bigX, p), py = lerp(SIGN.cy, SIGN.bigY, p);
-        clipPath.setAttribute('transform', `translate(${innerWidth / 2} ${innerHeight / 2}) scale(${s}) translate(${-px} ${-py})`);
+        if (LITE) stars.setWindow(s, px, py);                       // телефон: окно рисуется на холсте загрузчика
+        else clipPath.setAttribute('transform', `translate(${innerWidth / 2} ${innerHeight / 2}) scale(${s}) translate(${-px} ${-py})`);
+    }
+
+    /* Телефон: картинка сцены для окна. Собираем один раз в разрешении холста из тех же слоёв фона, что и на странице
+       (положение каждого слоя берём из вёрстки, поэтому окно совпадает с сайтом, который появится после вспышки) */
+    function buildWindowBg() {
+        const cv = $('loaderStars'), k = cv.width / innerWidth, w = cv.width / k, h = cv.height / k;
+        const off = document.createElement('canvas'); off.width = cv.width; off.height = cv.height;
+        const g = off.getContext('2d');
+        g.scale(k, k);
+        g.fillStyle = '#1b1233'; g.fillRect(0, 0, w, h);
+        const draw = (img) => {
+            const iw = img.naturalWidth, ih = img.naturalHeight;
+            if (!iw) return;
+            const bx = img.offsetLeft, by = img.offsetTop, bw = img.offsetWidth, bh = img.offsetHeight;
+            if (getComputedStyle(img).objectFit === 'cover') {       // как object-fit: cover; object-position: 50% 100%
+                const sc = Math.max(bw / iw, bh / ih), dw = iw * sc, dh = ih * sc;
+                g.drawImage(img, bx + (bw - dw) / 2, by + bh - dh, dw, dh);
+            } else g.drawImage(img, bx, by, bw, bh);
+        };
+        document.querySelectorAll('.bg .plx img').forEach(draw);
+        const gr = g.createLinearGradient(0, 0, 0, h);              // то же затемнение сверху и снизу, что .bg::after на телефоне
+        gr.addColorStop(0, 'rgba(27,18,51,.3)'); gr.addColorStop(0.26, 'rgba(27,18,51,0)'); gr.addColorStop(0.6, 'rgba(27,18,51,0)'); gr.addColorStop(1, 'rgba(27,18,51,.3)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        document.querySelectorAll('.bg-front .plx img').forEach(draw);
+        return off;
     }
 
     const stars = startStars($('loaderStars'));
@@ -281,16 +323,19 @@ function startStars(cv) {
     function zoom() {
         burst.animate([{ opacity: 1, transform: 'translate(-50%, -50%) scale(.7)' }, { opacity: 0, transform: 'translate(-50%, -50%) scale(2.4)' }],
             { duration: SCENE.openMs + 250, easing: 'ease-out', fill: 'forwards' });                 // свет, из которого выходит логотип
-        if (!LITE) {
+        if (LITE) {
+            stars.openWindow(buildWindowBg(), new Path2D(SIGN_D));  // телефон: окно-логотип на холсте, сама страница остаётся скрытой до вспышки (см. finish)
+            setWindow(0, 0);
+        } else {
             setWindow(0, 0);
             site.style.clipPath = 'url(#siteClip)';                 // перебивает html.loading .site
             document.dispatchEvent(new CustomEvent('scene:start')); // снег и искры начинают работать уже внутри окна
-        }                                                           // на телефоне окно-логотип не строим: сайт появится из вспышки (см. finish)
-        const dur = LITE ? SCENE.liteZoomMs : SCENE.zoomMs, from = LITE ? 0.4 : 0.78;
+        }
+        const dur = LITE ? SCENE.liteZoomMs : SCENE.zoomMs, from = 0.78;
         const z0 = performance.now();
         (function frame(now) {
             const u = clamp01((now - z0) / dur);
-            if (!LITE) setWindow(u, (now - z0) / SCENE.openMs);
+            setWindow(u, (now - z0) / SCENE.openMs);
             stars.setZoom(u);
             flash.style.opacity = u > from ? Math.pow((u - from) / (1 - from), 1.7) : 0;            // вспышка нарастает к концу до полной белизны
             if (u < 1) return requestAnimationFrame(frame);

@@ -461,15 +461,16 @@ html.loading .word svg { opacity: 0; filter: blur(16px); transform: translateY(6
     .fx { height: 100vh; height: 100lvh; bottom: auto; }
     .plx { transform: none; transition: none; }
     .plx img { will-change: auto; }                                  /* слои фона на телефоне статичны: не держим под каждый отдельную текстуру */
-    /* единственное, что движется в фоне, — еловая ветка слева сверху (раскачивается на ветру). Картинка — маленькая (600×~225), а не полноэкранная:
-       движение пяти полноэкранных слоёв «дрейфом» стоило слишком дорого (в тесте — втрое меньше кадров) */
+    /* единственное, что движется в фоне, — еловая ветка слева сверху (раскачивается на ветру). Картинка — вырезка из десктопного дерева в родном разрешении (1015×450), а не полноэкранная:
+       движение пяти полноэкранных слоёв «дрейфом» стоило слишком дорого (в тесте — втрое меньше кадров).
+       Картинка чуть выше экрана (top: -14px) и шире него: при покачивании верхний край опускается максимум на ~6px, запас его перекрывает — полосы сверху не будет */
     .bg-front .plx:first-child img {
-        inset: 0 auto auto -4vw; width: 112vw; max-width: none; height: auto; object-fit: fill;
+        inset: -14px auto auto -3vw; width: 108vw; max-width: none; height: auto; object-fit: fill;
         transform-origin: 0 0; will-change: transform; animation: sway 9s ease-in-out infinite alternate;
     }
     @keyframes sway {
-        from { transform: rotate(-.5deg) translate3d(-3px, 0, 0); }
-        to   { transform: rotate(.7deg) translate3d(4px, 2px, 0); }
+        from { transform: rotate(-.4deg) translate3d(-3px, 0, 0); }
+        to   { transform: rotate(.5deg) translate3d(4px, 2px, 0); }
     }
     .bg::after { background: linear-gradient(180deg, rgba(27, 18, 51, .3) 0, transparent 26%, transparent 60%, rgba(27, 18, 51, .3) 100%); }
 
