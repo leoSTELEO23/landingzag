@@ -11,7 +11,9 @@
 
 /* 1. Настройки и хелперы */
 const CONFIG = {
-    endpoint: '',                 // адрес приёма заявок; пусто = демо-режим
+    // Заявки уходят на send.php (лежит рядом с index.html), он шлёт письмо через SMTP.
+    // Почта и пароль ящика задаются в config.php, а НЕ здесь (код страницы видят все посетители).
+    endpoint: 'send.php',
     consentVersion: '2026-11-21', // версия текста согласия (см. consent.html)
     minFillMs: 2500,              // быстрее — считаем ботом
     timeoutMs: 10000,             // таймаут отправки
@@ -783,7 +785,7 @@ function startStars(cv) {
         try {
             const response = await fetch(CONFIG.endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                 body: JSON.stringify(payload),
                 signal: controller.signal,
             });
